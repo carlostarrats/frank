@@ -5,7 +5,7 @@ A local-first collaboration layer. Point it at any URL — localhost, staging, p
 
 PolyForm Shield 1.0.0 license (source-available; prohibits competing products — see `LICENSE` + `THIRD-PARTY-LICENSES.md`). Mac-first. Browser-based (no native app).
 
-Latest tagged release: `v3.1`. Current branch: `dev-v3.21`. Per-version shipping log lives in `PROGRESS.md` and `git log` — not here.
+Per-version shipping log lives in `PROGRESS.md` and `git log` — not here.
 
 ## Scope
 
@@ -33,7 +33,7 @@ Direction doc: [`docs/frank-v3-direction.md`](docs/frank-v3-direction.md).
 
 ### Self-Hosted Cloud
 - Sharing talks to a backend **the user hosts**. There is no Anthropic-run cloud.
-- Contract documented in [`CLOUD_API.md`](CLOUD_API.md): `/api/health`, `GET+POST+DELETE /api/share`, `POST /api/comment`, `POST /api/share/:id/state`, `GET /api/share/:id/stream`, `GET /api/share/:id/author-stream`, `POST /api/share/:id/ping`.
+- Contract documented in [`CLOUD_API.md`](CLOUD_API.md) (read it before porting the backend to another host): `/api/health`, `GET+POST+DELETE /api/share`, `POST /api/comment`, `POST /api/share/:id/state`, `GET /api/share/:id/stream`, `GET /api/share/:id/author-stream`, `POST /api/share/:id/ping`.
 - `frank-cloud/` is the **reference implementation** — Vercel functions + Vercel Blob (durable share payloads) + Upstash Redis (live presence, pubsub, rolling 60s diff buffer). Deploy guide: [`frank-cloud/DEPLOYMENT.md`](frank-cloud/DEPLOYMENT.md).
 - Required env: `FRANK_API_KEY`, `KV_REST_API_URL` + `KV_REST_API_TOKEN` (Vercel Marketplace) OR `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (direct Upstash; `lib/redis.ts` reads either), `BLOB_READ_WRITE_TOKEN`.
 - Runtime split: `api/health.ts` and `api/tick.ts` run on Vercel **edge** (Fetch-API, no Blob deps). All blob-touching handlers run on **nodejs** with classic `(req, res)` signatures — edge rejects `@vercel/blob` at build time.
@@ -51,7 +51,7 @@ Direction doc: [`docs/frank-v3-direction.md`](docs/frank-v3-direction.md).
 - Errors mapped through stable `V0ErrorCode` (`invalid_token`, `chat_not_found`, `rate_limit`, `network`, `unknown`); plus `'no_token'` emitted only by the daemon WS handler when no key is saved (never raised by the API client).
 
 ### URL Share Auto-Deploy
-- URL shares are **NOT static snapshots** — Frank deploys a real preview to the user's own Vercel; reviewer interacts with the running app.
+- URL shares are not static snapshots — Frank deploys a real preview to the user's own Vercel; reviewer interacts with the running app.
 - Pipeline (`daemon/src/share/`): envelope check → preflight build + 30s smoke tail → encoder registry generates safe-dummy env → overlay injected into root layout on a COPY → Vercel Deployments API upload + poll → frank-cloud share record → revoke contract.
 - **Allowlist bundler is P0** (`share/bundler.ts`). Hardcoded positive list: framework source dirs, `package.json`, one lockfile, `public/`, known configs, middleware/proxy/instrumentation, exactly `.env.share`. Everything else refused — including explicit user request to ship `.env.local`. No flag overrides this.
 - **Refuse-to-guess.** If a detected SDK has no registry encoder and no `.env.share` coverage, Share is refused with an actionable message. No silent dummies. Overclaiming is a trust failure.
@@ -73,84 +73,41 @@ Direction doc: [`docs/frank-v3-direction.md`](docs/frank-v3-direction.md).
 
 ## Tech Stack
 
+Beyond the daemon, UI, and cloud described above:
+
 | Layer | Technology |
 |---|---|
-| Browser UI | Plain JS ES modules (no framework, no build step) |
 | Canvas | [Konva](https://konvajs.org/) 9 via `<script>` tag |
-| Daemon | Node.js + TypeScript — HTTP (42068) + WebSocket (42069) |
 | AI | BYO — MCP server (stdio, `frank mcp`), v0 Platform API (opt-in token, posts into existing v0 chat), clipboard "Copy as prompt", JSON / MD / PDF export. **No in-app AI chat.** |
-| Content wrapping | iframe + transparent overlay + content proxy |
-| Cloud sharing | Vercel functions + Vercel Blob + Upstash Redis (self-hosted) |
-| Project storage | JSON files in `~/.frank/projects/` |
 | Comment anchoring | CSS selector + DOM path + visual coords (URL/PDF/image); shape ID + last-known position (canvas) |
 | Canvas export | Raster PNG (Konva) · Vector SVG (Konva→SVG translator) · Vector PDF (jsPDF + svg2pdf.js) |
 | Report export | Markdown + PDF (pdfmake w/ Roboto) |
 | Bundle export | Zip (JSZip) — JSON + reports + snapshots + source + assets |
-| URL share auto-deploy | `daemon/src/share/` — envelope + allowlist bundler + preflight + SDK encoders + overlay injection + Vercel API. `semver` for encoder version checks. |
+| URL share auto-deploy | `daemon/src/share/` (see Architecture). `semver` for encoder version checks. |
 
 ---
 
-## Project Structure
+## Where things live
 
-Per-file annotations are intentionally omitted — read the actual files. Names are descriptive.
-
-```
-frank/
-├── ui-v2/                  # Browser UI — served as-is, no build
-│   ├── index.html          # Entry; Konva <script> tag
-│   ├── app.js              # App shell + view router
-│   ├── core/               # sync.js (WS client), project.js (in-memory state)
-│   ├── views/              # home, viewer, canvas, timeline
-│   ├── canvas/             # Konva: stage, tools, transformer, serialize, shapes, paths,
-│   │                       # connectors, endpoint-edit, anchors, templates, properties,
-│   │                       # comments, image, shortcuts, cursors, history, svg-export, export
-│   ├── overlay/            # iframe overlay: overlay, element-detect, anchoring, pins, highlight, snapshot
-│   ├── components/         # toolbar, curation (Send-to-v0 picker), intent-button, comments, comment-composer (shared),
-│   │                       # share-popover, ai-routing, url-input, help-panel, settings-panel (v0 API tab),
-│   │                       # share-envelope-panel, toast, error-card, confirm
-│   └── styles/             # tokens, app, ui, overlay, comments, curation, timeline, canvas, share-envelope
-├── daemon/                 # Node.js + TypeScript daemon (strict)
-│   ├── src/cli.ts          # frank start / stop / connect / status / export / mcp / share / uninstall
-│   ├── src/server.ts       # HTTP + WS server, all message handlers
-│   ├── src/protocol.ts     # Shared types + constants
-│   ├── src/projects.ts     # CRUD + rename/archive/trash/restore/purge + setProjectIntent
-│   ├── src/{assets,proxy,cloud,snapshots,curation,ai-chain,export,report,bundle}.ts
-│   ├── src/{canvas,canvas-writes,live-share,inject}.ts
-│   ├── src/v0.ts           # v0 Platform API client — parseChatUrl, testToken, getChat, sendMessage
-│   ├── src/mcp/            # MCP server (stdio): server.ts, bridge.ts, tools.ts (15 tools)
-│   ├── src/share/          # URL share auto-deploy pipeline (see Architecture § URL Share Auto-Deploy)
-│   ├── src/*.test.ts       # Vitest tests; opt-in cloud-integration harness skipped by default
-│   └── frank-audit.mjs     # CLI + MCP end-to-end harness; `node frank-audit.mjs` after CLI/MCP changes
-├── frank-cloud/            # Reference cloud backend (Vercel + Blob + Redis)
-├── docs/                   # frank-v3-direction.md, url-share-auto-deploy-design.md, share-guards.md
-├── CLOUD_API.md            # Cloud API contract — required reading if porting to another host
-├── PROGRESS.md             # Per-version shipping log
-└── README.md
-```
+`ui-v2/` is the browser UI, `daemon/src/` the daemon (`share/` is the URL share pipeline, `mcp/` the MCP server), `frank-cloud/` the reference cloud backend. File names are descriptive; read the files rather than relying on a listing here.
 
 ---
 
 ## Key Rules
 
 - **URL-first or canvas-first.** Input is a URL, file (PDF/image), or blank canvas — not a JSON schema.
-- **Daemon is sole file writer.** UI never touches the filesystem.
 - **All data local by default.** Nothing leaves the machine unless the user hits Share or Send-to-v0. AI routing is clipboard + export + MCP + v0 (opt-in token). Frank still doesn't host an AI chat surface — v0 sends append into a chat the user owns and reads in v0 itself.
-- **Self-hosted cloud.** Share button warns until cloud is configured.
-- **No build step.** `ui-v2/` must be servable as-is.
 - **Triple-anchor comments** for DOM targets; **shape-anchor comments** for canvas (pin follows on drag; orphaned pins survive at last-known position).
 - **Vector exports.** PDF and SVG go through Konva→SVG → svg2pdf for PDF. Raster only for PNG. *A PDF needs to be vector.*
 - **Security first.** Sensitive content detection before sharing, input validation, upload allowlists + size caps, secret-aware config writes (0600 for API keys).
 - **No silent failures.** Every user-facing error surfaces as a toast or inline error card with retry/action path.
-- **URL share never modifies the user's working tree.** Overlay injection is on a COPY. Bundler is a hardcoded allowlist — no flag ships `.env.local` or a private key.
-- **Refuse-to-guess beats silent dummy.** Unknown SDK with no `.env.share` coverage → Share refuses.
+- The daemon-as-sole-writer, no-build-step, self-hosted-cloud, and URL share rules (working tree untouched, allowlist bundler, refuse-to-guess) are under Architecture above.
 
 ---
 
 ## Coding Conventions
 
-- Plain JS ES modules in the frontend (no TypeScript).
-- Plain DOM — innerHTML for static renders, event listeners for interaction. Functions returning HTML strings for rendering.
-- CSS custom properties for all design tokens.
+- Frontend: plain JS ES modules (no TypeScript), plain DOM (see Plain JS Frontend); functions return HTML strings for rendering. CSS custom properties for all design tokens.
 - Daemon TypeScript: strict mode, atomic writes for all file operations.
 - Keyboard actions get `:focus-visible` rings; non-trivial focusables get `role` / `tabindex` / `aria-label`.
 - **One design system.** One button system (`.btn-primary` / `.btn-secondary` / `.btn-ghost` / `.btn-destructive` + `.btn-sm`); one input system (`.input` + `textarea.input`); checkboxes use `.ui-checkbox`. Radii via `var(--radius-round)` / `var(--radius-sm)` — no hardcoded `border-radius`.
@@ -163,8 +120,8 @@ frank/
 | View | What it shows |
 |---|---|
 | **Home** | Project list + URL/file entry. Tabs (Recent / Archived / Deleted). Search/sort/type-filter chips. Inline rename (F2), archive, soft-delete (30-day trash), restore, permanent delete. Cards surface red pulsing **LIVE · N** pill (active live sessions) + muted **Shared** chip (active share record). Keyboard: ↑/↓, Enter, Delete, F2. Header: Settings cog + Help. |
-| **Viewer** | iframe (URL/proxy/PDF/image) + commenting overlay + curation sidebar. Click-anywhere commenting: crosshair cursor, every click drops a free pin (no element detection). Numbered colored pins; click → draggable Close/Edit/Delete popover; feedback-row click → pin pulses. X in feedback drawer top-right closes it + exits comment mode (toolbar comment button toggles too). Proxy failures → inline error card with Retry. |
-| **Canvas** | Konva sketching: select, rect, circle, ellipse, triangle, diamond, hexagon, star, cloud, speech, document, cylinder, parallelogram, arrow, elbow, pen, text, sticky. Pan (space+drag), zoom (wheel). Intent pill, shape-anchored comments, **Bookmark moment** (camera — captures state + thumbnail), Share, Download (bundle zip), Export (PNG/SVG/PDF/JSON), undo (button + Cmd+Z), timeline. Cmd+C/V/D for shapes; V/R/T/P/N/A/Esc tool shortcuts. Drag-and-drop images → content-addressed asset. State at `~/.frank/projects/{id}/canvas-state.json`. |
+| **Viewer** | iframe (URL/proxy/PDF/image) + commenting overlay + curation sidebar. Commenting works as described under Commenting below; feedback-row click → pin pulses. X in feedback drawer top-right closes it + exits comment mode (toolbar comment button toggles too). Proxy failures → inline error card with Retry. |
+| **Canvas** | Konva sketching (select, basic and flowchart shapes, arrow, elbow, pen, text, sticky). Pan (space+drag), zoom (wheel). Intent pill, shape-anchored comments, **Bookmark moment** (camera — captures state + thumbnail), Share, Download (bundle zip), Export (PNG/SVG/PDF/JSON), undo (button + Cmd+Z), timeline. Cmd+C/V/D for shapes; V/R/T/P/N/A/Esc tool shortcuts. Drag-and-drop images → content-addressed asset. State at `~/.frank/projects/{id}/canvas-state.json`. |
 | **Timeline** | Chronological view of comments + bookmarks + curations + AI instructions. Canvas bookmarks show Canvas badge + thumbnail. Show folder + Export (JSON/MD/PDF). |
 
 ---
@@ -190,13 +147,13 @@ Surface-specific features (canvas undo/export/inspector/shapes; viewer URL proxy
 Frank does not bundle an in-app AI chat. That would lock users into one provider and force Frank to host a chat surface. Four handoff paths instead — three bring AI to the user's data, one delivers Frank's data into the user's existing AI chat:
 
 - **MCP server** (`daemon/src/mcp/`) — AI connects directly to Frank. User adds a config snippet (Settings → MCP Setup) that spawns `frank mcp` as a subprocess; stdio↔WebSocket bridge (`bridge.ts`) forwards calls to the running daemon. **15 tools** — reads (list_projects, load_project, get_intent, get_comments, get_canvas_state, list_snapshots, get_timeline, export_bundle), canvas writes (add_shape, add_text, add_path, add_connector, insert_template, add_comment), create_share. Canvas writes broadcast `canvas-state-changed` so open browser tabs re-render live.
-- **v0 Platform API** (`daemon/src/v0.ts` + `daemon/src/server.ts` v0 handlers + `ui-v2/components/curation.js` Send-to-v0) — opt-in. User saves a v0 API key in Settings → **v0 API** (validated via `/v1/user` before storing, persisted at `~/.frank/config.json` mode 0600, never sent to the browser). User pastes a v0 chat URL once per Frank project; Send-to-v0 then POSTs an action-led, anchor-led prompt to `POST /v1/chats/{chatId}/messages` with `responseMode: 'async'` so the WS request returns sub-second. Multiple chats per project supported with last-used default + chevron picker. `parseChatUrl` strips v0's `<title-slug>-<id>` URL prefix because the API only accepts the bare ID. No-token state preserved as a deep-link fallback (`v0.dev/chat?q=...`). Errors are mapped through stable `V0ErrorCode` (`invalid_token`, `chat_not_found`, `rate_limit`, `network`, `unknown`) plus daemon-only `no_token`.
+- **v0 Platform API** (`daemon/src/v0.ts` + `daemon/src/server.ts` v0 handlers + `ui-v2/components/curation.js` Send-to-v0) — opt-in. The key is never sent to the browser. User pastes a v0 chat URL once per Frank project; Send-to-v0 then POSTs an action-led, anchor-led prompt to `POST /v1/chats/{chatId}/messages`. Details (validation, async mode, chat picker, error codes) are under Architecture § v0 Platform API integration.
 - **Clipboard** (`ai-routing.js`) — "Copy as prompt" puts a structured prompt on the clipboard (including project intent if set). Paste anywhere.
 - **Export** (`daemon/src/export.ts` + `report.ts` + `bundle.ts`) — hand off the entire project at once.
 
 `daemon/src/ai-chain.ts` logs every Copy-as-prompt action so exports include the decision trail.
 
-**Intentionally NOT exposed as MCP tools:** revoke share, live-share start/resume/pause, delete project, curation actions, **Send-to-v0 (and chat list mutations)**. These are humans' calls — an AI shouldn't be deciding which v0 chat to post curated feedback into, or burning the user's v0 credits autonomously.
+**Intentionally not exposed as MCP tools:** revoke share, live-share start/resume/pause, delete project, curation actions, **Send-to-v0 (and chat list mutations)**. These are humans' calls — an AI shouldn't be deciding which v0 chat to post curated feedback into, or burning the user's v0 credits autonomously.
 
 **MCP projectId discipline:** `activeProjectId` on the daemon tracks the browser's current view. MCP tools always pass an explicit `projectId` so an AI writing to project B never clobbers what the user is looking at in project A.
 
@@ -206,26 +163,17 @@ Frank does not bundle an in-app AI chat. That would lock users into one provider
 
 ### `ProjectV2` lifecycle + metadata
 - `archived?` / `trashed?` — ISO timestamps. Trashed projects auto-purge after 30 days at startup (`purgeExpiredTrash`).
-- `intent?` — free-text project brief, ≤ 2000 chars (trimmed; empty deletes the field). Renders as amber "Add Intent" / green "Intent set" pill in viewer + canvas. Prepended to Copy-for-AI prompts; included in JSON/MD/PDF exports under "Project brief".
-- `sourceDir?` — absolute path to local project directory for URL share auto-deploy.
+- `intent?` — free-text project brief, ≤ 2000 chars (trimmed; empty deletes the field). Prepended to Copy-for-AI prompts; included in JSON/MD/PDF exports under "Project brief".
 
-### Comment anchor variants
-- `type: 'element'` — DOM target (viewer): `cssSelector`, `domPath`, visual coords as **percentages of the iframe viewport**.
-- `type: 'pin'` — Free-floating: viewer uses percentages + optional `pageNumber` (PDF); canvas uses absolute world coords.
-- `type: 'shape'` — Canvas shape: `shapeId`, world coords, `shapeLastKnown: { x, y }` updated on every `dragmove` so deleted-shape pins survive at their final position.
+### Comment anchor coordinates
+- Viewer anchors (`element`, `pin`) store visual coords as **percentages of the iframe viewport** (plus optional `pageNumber` for PDF); canvas anchors (`pin`, `shape`) use absolute world coords.
+- `shape` anchors keep `shapeLastKnown: { x, y }`, updated on every `dragmove`, so deleted-shape pins survive at their final position.
 
-### Curation actions
-`approve` / `dismiss` / `remix` / `batch` / `reset` (sets back to pending — used by toggle-style buttons).
+### Curation `reset`
+`reset` sets a comment back to pending; toggle-style status buttons use it.
 
-### Snapshot variants
-- DOM snapshot: `snapshot.html` + optional screenshot (URL/PDF/image projects).
-- Canvas "Bookmark moment" (`canvasState: true` on meta): `canvas-state.json` + optional `thumbnail.png` (0.5× stage PNG). User-facing terminology distinguishes capture-a-point-in-time from the Download bundle; on-disk layout matches the v2 "snapshot" concept.
-
-### Download bundle (`daemon/src/bundle.ts` via JSZip)
-`project.json` + `report.md` + `report.pdf` + `canvas-state.json` (canvas) + `snapshots/` + `source/` + `assets/`.
-
-### Share payload (canvas)
-`{ canvasState: string, assets: Record<url, dataUrl>, preview: string }` — fully self-contained; cloud viewer needs only Konva from CDN.
+### Snapshots vs. bookmarks
+Canvas "Bookmark moment" is stored as a snapshot (`canvasState: true` on meta, `canvas-state.json` + optional 0.5× `thumbnail.png`). The UI says "bookmark" to keep capture-a-point-in-time distinct from the Download bundle; on disk it follows the v2 "snapshot" layout.
 
 ---
 
