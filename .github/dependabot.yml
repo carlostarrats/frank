@@ -1,0 +1,34 @@
+# Security fixes only, one grouped PR per directory.
+# open-pull-requests-limit: 0 turns off routine version-update PRs;
+# security-update PRs are not affected by that limit.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /daemon
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security-fixes:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frank-cloud
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security-fixes:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /daemon/src/share/test-fixtures/fastapi-jinja
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      security-fixes:
+        applies-to: security-updates
+        patterns: ["*"]
