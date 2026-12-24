@@ -5,12 +5,20 @@
   "type": "module",
   "license": "SEE LICENSE IN ../LICENSE",
   "dependencies": {
-    "@vercel/blob": "^1.1.1",
-    "@upstash/redis": "^1.37.0"
+    "@upstash/redis": "^1.37.0",
+    "@vercel/blob": "^3.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@vercel/node": "^5.0.0",
+    "@vercel/node": "^44.0.0",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "@vercel/node": {
+      "undici": "^6.29.2",
+      "path-to-regexp": "^6.3.0",
+      "ajv": "^8.18.0"
+    },
+    "tar": "^8.0.2"
   }
 }
