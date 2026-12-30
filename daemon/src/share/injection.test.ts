@@ -305,7 +305,7 @@ describe('prepareBundle', () => {
 </html>`,
     );
     write('app/main.py', 'from fastapi import FastAPI\napp = FastAPI()\n');
-    write('requirements.txt', 'fastapi==0.115.0\njinja2==3.1.4\n');
+    write('requirements.txt', 'fastapi==0.115.0\njinja2==3.1.6\n');
 
     const workingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'frank-bundle-fastapi-'));
     try {
