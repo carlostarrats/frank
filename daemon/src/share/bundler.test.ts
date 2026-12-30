@@ -190,7 +190,7 @@ describe('buildBundle — Vite + React', () => {
 
 describe('buildBundle — FastAPI + Jinja', () => {
   it('admits FastAPI/Jinja source, templates, static assets, and dependency files', async () => {
-    touch('requirements.txt', 'fastapi==0.115.0\njinja2==3.1.4\n');
+    touch('requirements.txt', 'fastapi==0.115.0\njinja2==3.1.6\n');
     touch('pyproject.toml', '[project]\nname = "loca"\nversion = "0.1.0"\n');
     touch('uv.lock', 'version = 1\n');
     touch('poetry.lock', '[[package]]\nname = "fastapi"\n');

@@ -136,7 +136,7 @@ describe('checkEnvelope — python', () => {
   });
 
   it('fails an arbitrary Python web repo that does not match the supported FastAPI/Jinja layout', async () => {
-    writeFile(path.join(tmp, 'requirements.txt'), 'flask==3.0.0\njinja2==3.1.4\n');
+    writeFile(path.join(tmp, 'requirements.txt'), 'flask==3.0.0\njinja2==3.1.6\n');
     writeFile(path.join(tmp, 'app.py'), 'from flask import Flask\napp = Flask(__name__)\n');
     fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
     writeFile(path.join(tmp, 'templates', 'base.html'), '<html><body>{% block body %}{% endblock %}</body></html>');
